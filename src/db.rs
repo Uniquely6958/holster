@@ -143,7 +143,7 @@ impl Database {
         let mut statement = self.connection.prepare(
             "SELECT id, name, parent_id FROM tags ORDER BY ifnull(parent_id, 0), name COLLATE NOCASE",
         )?;
-        statement
+        let tag = statement
             .query_map([], |row| {
                 Ok(Tag {
                     id: row.get(0)?,
@@ -151,7 +151,8 @@ impl Database {
                     parent_id: row.get(2)?,
                 })
             })?
-            .collect()
+            .collect();
+        tag
     }
 
     pub fn tags_for_link(&self, link_id: i64) -> Result<Vec<Tag>> {
@@ -160,7 +161,7 @@ impl Database {
              FROM tags JOIN link_tags ON link_tags.tag_id = tags.id
              WHERE link_tags.link_id = ?1 ORDER BY tags.name COLLATE NOCASE",
         )?;
-        statement
+        let tag = statement
             .query_map([link_id], |row| {
                 Ok(Tag {
                     id: row.get(0)?,
@@ -168,7 +169,8 @@ impl Database {
                     parent_id: row.get(2)?,
                 })
             })?
-            .collect()
+            .collect();
+        tag
     }
 
     pub fn get_link(&self, id: i64) -> Result<Option<Link>> {
@@ -214,9 +216,10 @@ impl Database {
                ))
              ORDER BY links.created_at DESC, links.id DESC",
         )?;
-        statement
+        let links = statement
             .query_map(params![fts_query, tag_id], link_from_row)?
-            .collect()
+            .collect();
+        links
     }
 }
 

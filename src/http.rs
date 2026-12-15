@@ -293,7 +293,9 @@ fn html_error(status: StatusCode, message: &str) -> Response<std::io::Cursor<Vec
 }
 
 fn redirect(location: &str) -> Response<std::io::Cursor<Vec<u8>>> {
-    Response::empty(StatusCode(303)).with_header(header("Location", location))
+    Response::from_string(String::new())
+        .with_status_code(StatusCode(303))
+        .with_header(header("Location", location))
 }
 
 #[cfg(test)]

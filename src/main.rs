@@ -2,7 +2,7 @@ use holster::{archive, db::Database, http};
 use std::{env, error::Error, fs, path::PathBuf, sync::mpsc};
 use tiny_http::Server;
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let data_dir = PathBuf::from(env::var("HOLSTER_DATA").unwrap_or_else(|_| "./data".into()));
     let address = env::var("HOLSTER_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let monolith = env::var("MONOLITH_BIN").unwrap_or_else(|_| "monolith".into());
