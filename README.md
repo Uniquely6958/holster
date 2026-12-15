@@ -1,2 +1,60 @@
-# holster
+# Holster
+
+Holster is a small, self-hosted link library. Links are stored in SQLite as soon as they are submitted. Titles can be edited, tags form a hierarchy, title search uses SQLite FTS5, and an optional Monolith process can save a self-contained HTML snapshot.
+
+## Requirements
+
+- Rust and Cargo to build the application.
+- Monolith to capture snapshots. Native installs can put it on `PATH` or set `MONOLITH_BIN`.
+- Docker is optional; the image builds the app and Monolith together.
+
+## Run natively
+
+```sh
+cargo build --release
+HOLSTER_DATA="$HOME/.local/share/holster" ./target/release/holster
+```
+
+Holster listens on `127.0.0.1:8080` by default. Configuration is through environment variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `HOLSTER_DATA` | `./data` | Directory containing `holster.sqlite3` and the `archives/` directory. |
+| `HOLSTER_ADDR` | `127.0.0.1:8080` | HTTP listen address. |
+| `MONOLITH_BIN` | `monolith` | Monolith executable used for snapshots. |
+
+This first version has no authentication. Keep the listener on loopback or put it behind an authenticated reverse proxy before allowing other machines to access it.
+
+## Run with Docker
+
+The image includes Monolith and stores all durable data under `/data`:
+
+```sh
+docker build -t holster .
+docker run --name holster --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 \
+  -v holster-data:/data \
+  holster
+```
+
+The container listens on port `8080`; the example publishes it only on the host's loopback interface. The named volume preserves the SQLite database and archives across container replacement.
+
+## Data and backups
+
+Back up the entire data directory as one unit. It contains the SQLite database, its WAL files while the service is running, and saved HTML snapshots. For a consistent backup, stop Holster first, copy the data directory, then restart it. Restore by stopping the service and replacing the complete data directory with the backup.
+
+## Snapshots and isolation
+
+Capturing a link is optional. Holster runs Monolith in a background worker; a failed capture does not remove the saved link. Native installs need a separately installed Monolith executable. The in-app snapshot view permits captured scripts to run inside a sandboxed, opaque-origin document. Its Content Security Policy blocks common script network APIs (`fetch`, XHR, WebSocket, EventSource, and beacons), remote resources, forms, workers, and embedded frames. The iframe sandbox also blocks popups and top-level navigation.
+
+This is a browser-enforced best-effort restriction, not an absolute network isolation boundary. Browser support for navigation restrictions varies, and a compromised browser or browser bug is outside the policy's protection. Pages that require remote APIs or non-embedded resources may be incomplete offline. Do not treat snapshots as trusted content.
+
+## Development
+
+```sh
+cargo test
+cargo run
+```
+
+Holster is licensed under GPL-3.0-only; see [LICENSE](LICENSE).# holster
 Self hosted archiving system
