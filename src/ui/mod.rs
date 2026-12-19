@@ -2,6 +2,7 @@ use crate::db::{Database, Link, Tag};
 use tiny_http::{Header, Response, StatusCode};
 
 const PAGE_START: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Holster</title><link rel=\"stylesheet\" href=\"/style.css\"></head><body><header><a class=\"wordmark\" href=\"/\">holster</a><span>Personal link archive</span></header><main>";
+const PAGE_START_SIGNED_IN: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Holster</title><link rel=\"stylesheet\" href=\"/style.css\"></head><body><header><a class=\"wordmark\" href=\"/\">holster</a><span>Personal link archive</span><div class=\"header-account\"><span>Signed in as <strong>{username}</strong></span><form method=\"post\" action=\"/logout\"><button class=\"quiet\" type=\"submit\">Sign out</button></form></div></header><main>";
 const PAGE_END: &str = "</main></body></html>";
 pub const STYLESHEET: &str = include_str!("style.css");
 
@@ -49,8 +50,7 @@ pub fn render_home(
     search: &str,
     selected_tag: Option<i64>,
 ) -> Result<String, Box<dyn std::error::Error>> {
-    let mut page = String::from(PAGE_START);
-    page.push_str(&format!("<div class=\"account-bar\"><span>Signed in as <strong>{}</strong></span><form method=\"post\" action=\"/logout\"><button class=\"quiet\" type=\"submit\">Sign out</button></form></div>", escape(username)));
+    let mut page = PAGE_START_SIGNED_IN.replace("{username}", &escape(username));
     page.push_str("<section class=\"toolbar\"><form class=\"search\" method=\"get\" action=\"/\"><input name=\"q\" type=\"search\" placeholder=\"Search titles\" value=\"");
     page.push_str(&escape(search));
     page.push_str("\"><select name=\"tag\"><option value=\"\">All tags</option>");
@@ -155,6 +155,18 @@ mod tests {
     fn login_page_only_offers_registration_when_enabled() {
         assert!(render_login(None, true).contains("href=\"/register\""));
         assert!(!render_login(None, false).contains("href=\"/register\""));
+    }
+
+    #[test]
+    fn sign_out_form_is_inside_the_header() {
+        let database = Database::in_memory().unwrap();
+        let user_id = database
+            .register_user("header", "correct horse battery staple")
+            .unwrap();
+        let page = render_home(&database, user_id, "header", &[], &[], "", None).unwrap();
+        let header_end = page.find("</header>").unwrap();
+        let sign_out = page.find("action=\"/logout\"").unwrap();
+        assert!(sign_out < header_end);
     }
 }
 
