@@ -5,13 +5,17 @@ const PAGE_START: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\
 const PAGE_END: &str = "</main></body></html>";
 pub const STYLESHEET: &str = include_str!("style.css");
 
-pub fn render_login(message: Option<&str>) -> String {
+pub fn render_login(message: Option<&str>, registration_enabled: bool) -> String {
     let mut page = String::from(PAGE_START);
     page.push_str("<section class=\"auth-panel\"><h1>Sign in</h1>");
     if let Some(message) = message {
         page.push_str(&format!("<p class=\"error\">{}</p>", escape(message)));
     }
-    page.push_str("<form method=\"post\" action=\"/login\"><label>Username<input name=\"username\" autocomplete=\"username\" required minlength=\"3\" maxlength=\"32\"></label><label>Password<input name=\"password\" type=\"password\" autocomplete=\"current-password\" required></label><button type=\"submit\">Sign in</button></form><p>New to Holster? <a href=\"/register\">Create an account</a></p></section>");
+    page.push_str("<form method=\"post\" action=\"/login\"><label>Username<input name=\"username\" autocomplete=\"username\" required minlength=\"3\" maxlength=\"32\"></label><label>Password<input name=\"password\" type=\"password\" autocomplete=\"current-password\" required></label><button type=\"submit\">Sign in</button></form>");
+    if registration_enabled {
+        page.push_str("<p>New to Holster? <a href=\"/register\">Create an account</a></p>");
+    }
+    page.push_str("</section>");
     page.push_str(PAGE_END);
     page
 }
@@ -141,6 +145,17 @@ pub fn html_error(status: StatusCode, message: &str) -> Response<std::io::Cursor
         escape(message)
     ))
     .with_status_code(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn login_page_only_offers_registration_when_enabled() {
+        assert!(render_login(None, true).contains("href=\"/register\""));
+        assert!(!render_login(None, false).contains("href=\"/register\""));
+    }
 }
 
 pub fn escape(value: &str) -> String {

@@ -22,8 +22,17 @@ Holster listens on `127.0.0.1:8080` by default. Configuration is through environ
 | `HOLSTER_DATA` | `./data` | Directory containing `holster.sqlite3` and the `archives/` directory. |
 | `HOLSTER_ADDR` | `127.0.0.1:8080` | HTTP listen address. |
 | `MONOLITH_BIN` | `monolith` | Monolith executable used for snapshots. |
+| `HOLSTER_CONFIG` | `$HOME/.config/holster.conf` | Configuration file path; overridden by the `-c <path>` command-line option. |
 
 Create an account at `/register` on first run, then sign in at `/login`. Each account has its own links and tags; routes for editing and viewing archived snapshots enforce ownership. Passwords are stored as salted PBKDF2-HMAC-SHA-256 hashes, and session cookies are HTTP-only and same-site. The first account created after upgrading takes ownership of existing links and tags so existing data remains available.
+
+Registration is enabled by default. To disable new account creation, add `disable_registration = true` to the config file. For example:
+
+```ini
+disable_registration = true
+```
+
+The default config path is `$HOME/.config/holster.conf`; pass `-c /path/to/holster.conf` to select another file. If the file does not exist, defaults are used. The Docker image sets `HOLSTER_CONFIG=/data/holster.conf`, so place the config in the mounted data volume to configure the container.
 
 The default listener is loopback-only. For access from other machines, use HTTPS through a trusted reverse proxy; the built-in server does not terminate TLS.
 

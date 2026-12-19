@@ -12,9 +12,16 @@ pub fn serve(
     database: Database,
     archive_sender: SyncSender<i64>,
     archive_dir: PathBuf,
+    registration_enabled: bool,
 ) {
     for request in server.incoming_requests() {
-        if let Err(error) = handle(request, &database, &archive_sender, &archive_dir) {
+        if let Err(error) = handle(
+            request,
+            &database,
+            &archive_sender,
+            &archive_dir,
+            registration_enabled,
+        ) {
             eprintln!("request failed: {error}");
         }
     }
@@ -25,6 +32,7 @@ fn handle(
     database: &Database,
     archive_sender: &SyncSender<i64>,
     archive_dir: &PathBuf,
+    registration_enabled: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let method = request.method().as_str().to_owned();
     let request_url = request.url().to_owned();
@@ -42,7 +50,10 @@ fn handle(
         if session_user(database, session_token.as_deref())?.is_some() {
             request.respond(redirect("/"))?;
         } else {
-            request.respond(ui::html_response(ui::render_login(None)))?;
+            request.respond(ui::html_response(ui::render_login(
+                None,
+                registration_enabled,
+            )))?;
         }
         return Ok(());
     }
@@ -59,14 +70,21 @@ fn handle(
             ))?;
         } else {
             request.respond(
-                ui::html_response(ui::render_login(Some("Invalid username or password.")))
-                    .with_status_code(StatusCode(401)),
+                ui::html_response(ui::render_login(
+                    Some("Invalid username or password."),
+                    registration_enabled,
+                ))
+                .with_status_code(StatusCode(401)),
             )?;
         }
         return Ok(());
     }
 
     if method == "GET" && path == "/register" {
+        if !registration_enabled {
+            request.respond(ui::html_error(StatusCode(404), "Not found"))?;
+            return Ok(());
+        }
         if session_user(database, session_token.as_deref())?.is_some() {
             request.respond(redirect("/"))?;
         } else {
@@ -76,6 +94,10 @@ fn handle(
     }
 
     if method == "POST" && path == "/register" {
+        if !registration_enabled {
+            request.respond(ui::html_error(StatusCode(404), "Not found"))?;
+            return Ok(());
+        }
         let fields = read_form(&mut request)?;
         let username = field(&fields, "username").unwrap_or_default();
         let password = field(&fields, "password").unwrap_or_default();

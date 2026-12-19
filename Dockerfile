@@ -24,6 +24,7 @@ COPY --from=build /usr/local/cargo/bin/monolith /usr/local/bin/monolith
 
 ENV HOLSTER_DATA=/data
 ENV HOLSTER_ADDR=0.0.0.0:8080
+ENV HOLSTER_CONFIG=/data/holster.conf
 VOLUME ["/data"]
 EXPOSE 8080
 USER holster
