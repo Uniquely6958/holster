@@ -23,7 +23,9 @@ Holster listens on `127.0.0.1:8080` by default. Configuration is through environ
 | `HOLSTER_ADDR` | `127.0.0.1:8080` | HTTP listen address. |
 | `MONOLITH_BIN` | `monolith` | Monolith executable used for snapshots. |
 
-This first version has no authentication. Keep the listener on loopback or put it behind an authenticated reverse proxy before allowing other machines to access it.
+Create an account at `/register` on first run, then sign in at `/login`. Each account has its own links and tags; routes for editing and viewing archived snapshots enforce ownership. Passwords are stored as salted PBKDF2-HMAC-SHA-256 hashes, and session cookies are HTTP-only and same-site. The first account created after upgrading takes ownership of existing links and tags so existing data remains available.
+
+The default listener is loopback-only. For access from other machines, use HTTPS through a trusted reverse proxy; the built-in server does not terminate TLS.
 
 ## Run with Docker
 

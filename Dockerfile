@@ -9,7 +9,6 @@ RUN cargo install monolith --locked
 WORKDIR /src
 COPY Cargo.toml ./
 COPY src ./src
-COPY static ./static
 RUN cargo build --release
 
 FROM debian:bookworm-slim

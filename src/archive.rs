@@ -1,11 +1,5 @@
 use crate::db::Database;
-use std::{
-    fs,
-    path::PathBuf,
-    process::Command,
-    sync::mpsc::Receiver,
-    thread,
-};
+use std::{fs, path::PathBuf, process::Command, sync::mpsc::Receiver, thread};
 
 pub fn start_worker(
     receiver: Receiver<i64>,
@@ -30,8 +24,13 @@ pub fn start_worker(
     });
 }
 
-fn capture(database: &Database, archive_dir: &PathBuf, monolith: &str, link_id: i64) -> Result<(), Box<dyn std::error::Error>> {
-    let Some(link) = database.get_link(link_id)? else {
+fn capture(
+    database: &Database,
+    archive_dir: &PathBuf,
+    monolith: &str,
+    link_id: i64,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let Some(link) = database.get_link_for_archive(link_id)? else {
         return Ok(());
     };
     database.set_archive_status(link_id, "running", None)?;
@@ -66,22 +65,32 @@ mod tests {
 
     #[test]
     fn archive_status_moves_to_ready_when_capture_creates_output() {
-        let directory = std::env::temp_dir().join(format!("holster-archive-test-{}", std::process::id()));
+        let directory =
+            std::env::temp_dir().join(format!("holster-archive-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&directory);
         fs::create_dir_all(&directory).unwrap();
         let db_path = directory.join("test.sqlite3");
         let database = Database::open(&db_path).unwrap();
-        let link_id = database.add_link("https://example.com", Some("Example")).unwrap();
+        let owner_id = database
+            .register_user("archive", "correct horse battery staple")
+            .unwrap();
+        let link_id = database
+            .add_link(owner_id, "https://example.com", Some("Example"))
+            .unwrap();
         let executable = directory.join("monolith-stub.sh");
         fs::write(&executable, "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"--output\" ]; then shift; printf '<html>saved</html>' > \"$1\"; exit 0; fi\n  shift\ndone\nexit 1\n").unwrap();
-        #[cfg(unix)] {
+        #[cfg(unix)]
+        {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
         }
         capture(&database, &directory, executable.to_str().unwrap(), link_id).unwrap();
-        let link = database.get_link(link_id).unwrap().unwrap();
+        let link = database.get_link(owner_id, link_id).unwrap().unwrap();
         assert_eq!(link.archive_status, "ready");
-        assert_eq!(fs::read_to_string(directory.join("1.html")).unwrap(), "<html>saved</html>");
+        assert_eq!(
+            fs::read_to_string(directory.join("1.html")).unwrap(),
+            "<html>saved</html>"
+        );
         let _ = fs::remove_dir_all(directory);
     }
 }
