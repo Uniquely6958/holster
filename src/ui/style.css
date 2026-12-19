@@ -31,6 +31,8 @@ button:hover { background: #0f4836; }
 .add-link h1 { margin: 0 0 14px; font-size: 18px; }
 .fields input:first-child { flex: 1.4; min-width: 160px; }
 .fields input:nth-child(2) { flex: 1; min-width: 120px; }
+.title-lookup-help, .title-lookup-status { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.title-lookup-status:empty { display: none; }
 .tag-picks { display: flex; flex-wrap: wrap; gap: 6px 15px; margin-top: 13px; }
 .tag-picks label, .archive-toggle { color: var(--muted); font-size: 13px; }
 .tag-picks input, .archive-toggle input { min-height: auto; accent-color: var(--green); vertical-align: middle; }

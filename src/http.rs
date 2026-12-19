@@ -46,6 +46,14 @@ fn handle(
         return Ok(());
     }
 
+    if method == "GET" && path == "/title-lookup.js" {
+        let response = Response::from_string(ui::TITLE_LOOKUP_SCRIPT)
+            .with_header(header("Content-Type", "text/javascript; charset=utf-8"))
+            .with_header(header("X-Content-Type-Options", "nosniff"));
+        request.respond(response)?;
+        return Ok(());
+    }
+
     if method == "GET" && path == "/login" {
         if session_user(database, session_token.as_deref())?.is_some() {
             request.respond(redirect("/"))?;

@@ -2,9 +2,10 @@ use crate::db::{Database, Link, Tag};
 use tiny_http::{Header, Response, StatusCode};
 
 const PAGE_START: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Holster</title><link rel=\"stylesheet\" href=\"/style.css\"></head><body><header><a class=\"wordmark\" href=\"/\">holster</a><span>Personal link archive</span></header><main>";
-const PAGE_START_SIGNED_IN: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Holster</title><link rel=\"stylesheet\" href=\"/style.css\"></head><body><header><a class=\"wordmark\" href=\"/\">holster</a><span>Personal link archive</span><div class=\"header-account\"><span>Signed in as <strong>{username}</strong></span><form method=\"post\" action=\"/logout\"><button class=\"quiet\" type=\"submit\">Sign out</button></form></div></header><main>";
+const PAGE_START_SIGNED_IN: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Holster</title><link rel=\"stylesheet\" href=\"/style.css\"><script src=\"/title-lookup.js\" defer></script></head><body><header><a class=\"wordmark\" href=\"/\">holster</a><span>Personal link archive</span><div class=\"header-account\"><span>Signed in as <strong>{username}</strong></span><form method=\"post\" action=\"/logout\"><button class=\"quiet\" type=\"submit\">Sign out</button></form></div></header><main>";
 const PAGE_END: &str = "</main></body></html>";
 pub const STYLESHEET: &str = include_str!("style.css");
+pub const TITLE_LOOKUP_SCRIPT: &str = include_str!("title-lookup.js");
 
 pub fn render_login(message: Option<&str>, registration_enabled: bool) -> String {
     let mut page = String::from(PAGE_START);
@@ -74,7 +75,7 @@ pub fn render_home(
     }
     page.push_str("</select><button type=\"submit\">Search</button></form></section>");
 
-    page.push_str("<section class=\"add-link\"><h1>Save a link</h1><form method=\"post\" action=\"/links\"><div class=\"fields\"><input name=\"url\" type=\"url\" required placeholder=\"https://example.com/article\"><input name=\"title\" placeholder=\"Title (optional)\"><button type=\"submit\">Add link</button></div><div class=\"tag-picks\">");
+    page.push_str("<section class=\"add-link\"><h1>Save a link</h1><form id=\"add-link-form\" method=\"post\" action=\"/links\"><div class=\"fields\"><input id=\"link-url\" name=\"url\" type=\"url\" required placeholder=\"https://example.com/article\"><input id=\"link-title\" name=\"title\" placeholder=\"Title (optional)\"><button type=\"submit\">Add link</button></div><p class=\"title-lookup-help\">Leave the title blank to try automatic lookup. The site must allow browser access.</p><p id=\"title-lookup-status\" class=\"title-lookup-status\" aria-live=\"polite\"></p><div class=\"tag-picks\">");
     for tag in tags {
         let label = format!(
             "{}{}",
@@ -136,7 +137,7 @@ pub fn html_response(body: String) -> Response<std::io::Cursor<Vec<u8>>> {
     Response::from_string(body)
         .with_header(header("Content-Type", "text/html; charset=utf-8"))
         .with_header(header("Cache-Control", "no-store"))
-        .with_header(header("Content-Security-Policy", "default-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"))
+        .with_header(header("Content-Security-Policy", "default-src 'self'; style-src 'self'; connect-src http: https:; img-src 'self' data:; form-action 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"))
 }
 
 pub fn html_error(status: StatusCode, message: &str) -> Response<std::io::Cursor<Vec<u8>>> {

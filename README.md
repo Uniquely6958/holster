@@ -1,6 +1,6 @@
 # Holster
 
-Holster is a small, self-hosted link library. Links are stored in SQLite as soon as they are submitted. Titles can be edited, tags form a hierarchy, title search uses SQLite FTS5, and an optional Monolith process can save a self-contained HTML snapshot.
+Holster is a small, self-hosted link library. Links are stored in SQLite as soon as they are submitted. Titles can be edited, tags form a hierarchy, title search uses SQLite FTS5, and an optional Monolith process can save a self-contained HTML snapshot. When a title is left blank, the browser tries to read it from the linked page; this works only for sites that allow cross-origin browser requests. If the site blocks access, the URL is used as the title.
 
 ## Requirements
 
