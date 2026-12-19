@@ -143,6 +143,21 @@ fn handle(
     };
 
     if method == "GET" && path == "/" {
+        request.respond(redirect("/links"))?;
+        return Ok(());
+    }
+
+    let username = database.username(user_id)?.unwrap_or_default();
+
+    if method == "GET" && path == "/new" {
+        let quick_links = database.search(user_id, None, None)?;
+        let tags = database.tags(user_id)?;
+        let page = ui::render_new_link_page(&username, &quick_links, &tags);
+        request.respond(ui::html_response(page))?;
+        return Ok(());
+    }
+
+    if method == "GET" && path == "/links" {
         let params = form_urlencoded::parse(query.as_bytes())
             .into_owned()
             .collect::<Vec<_>>();
@@ -155,17 +170,26 @@ fn handle(
             .find(|(key, _)| key == "tag")
             .and_then(|(_, value)| value.parse::<i64>().ok());
         let links = database.search(user_id, search, tag_id)?;
+        let quick_links = database.search(user_id, None, None)?;
         let tags = database.tags(user_id)?;
-        let username = database.username(user_id)?.unwrap_or_default();
-        let page = ui::render_home(
+        let page = ui::render_links_page(
             database,
             user_id,
             &username,
             &links,
+            &quick_links,
             &tags,
             search.unwrap_or(""),
             tag_id,
         )?;
+        request.respond(ui::html_response(page))?;
+        return Ok(());
+    }
+
+    if method == "GET" && path == "/tags" {
+        let quick_links = database.search(user_id, None, None)?;
+        let tags = database.tags(user_id)?;
+        let page = ui::render_tags_page(&username, &quick_links, &tags);
         request.respond(ui::html_response(page))?;
         return Ok(());
     }
@@ -197,7 +221,7 @@ fn handle(
         {
             queue_archive(link_id, database, archive_sender)?;
         }
-        request.respond(redirect("/"))?;
+        request.respond(redirect("/links"))?;
         return Ok(());
     }
 
@@ -206,7 +230,7 @@ fn handle(
         let name = field(&fields, "name").unwrap_or_default();
         let parent_id = field(&fields, "parent_id").and_then(|value| value.parse::<i64>().ok());
         match database.create_tag(user_id, name, parent_id) {
-            Ok(_) => request.respond(redirect("/"))?,
+            Ok(_) => request.respond(redirect("/tags"))?,
             Err(error) => request.respond(ui::html_error(
                 StatusCode(400),
                 &format!("Could not create tag: {error}"),
@@ -225,7 +249,7 @@ fn handle(
             if database.get_link(user_id, link_id)?.is_some() {
                 match database.update_title(user_id, link_id, field(&fields, "title").unwrap_or(""))
                 {
-                    Ok(()) => request.respond(redirect("/"))?,
+                    Ok(()) => request.respond(redirect("/links"))?,
                     Err(error) => request.respond(ui::html_error(
                         StatusCode(400),
                         &format!("Could not update title: {error}"),
@@ -245,7 +269,7 @@ fn handle(
         if let Ok(link_id) = segments[1].parse::<i64>() {
             if database.get_link(user_id, link_id)?.is_some() {
                 queue_archive(link_id, database, archive_sender)?;
-                request.respond(redirect("/"))?;
+                request.respond(redirect("/links"))?;
             } else {
                 request.respond(ui::html_error(StatusCode(404), "Link not found"))?;
             }
@@ -258,7 +282,14 @@ fn handle(
     if method == "GET" && segments.len() == 2 && segments[0] == "archive" {
         if let Ok(link_id) = segments[1].parse::<i64>() {
             if let Some(link) = database.get_link(user_id, link_id)? {
-                request.respond(ui::html_response(ui::render_archive_preview(&link)))?;
+                let quick_links = database.search(user_id, None, None)?;
+                let tags = database.tags(user_id)?;
+                request.respond(ui::html_response(ui::render_archive_preview(
+                    &link,
+                    &username,
+                    &quick_links,
+                    &tags,
+                )))?;
             } else {
                 request.respond(ui::html_error(StatusCode(404), "Link not found"))?;
             }

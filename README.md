@@ -26,6 +26,8 @@ Holster listens on `127.0.0.1:8080` by default. Configuration is through environ
 
 Create an account at `/register` on first run, then sign in at `/login`. Each account has its own links and tags; routes for editing and viewing archived snapshots enforce ownership. Passwords are stored as salted PBKDF2-HMAC-SHA-256 hashes, and session cookies are HTTP-only and same-site. The first account created after upgrading takes ownership of existing links and tags so existing data remains available.
 
+After signing in, use the top tabs to add a link, browse all links, or manage tags. The left quick-access dropdowns link to saved links and tag-filtered views.
+
 Registration is enabled by default. To disable new account creation, add `disable_registration = true` to the config file. For example:
 
 ```ini
