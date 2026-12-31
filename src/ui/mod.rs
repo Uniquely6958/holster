@@ -2,10 +2,11 @@ use crate::db::{Database, Link, Tag};
 use tiny_http::{Header, Response, StatusCode};
 
 const PAGE_START: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Holster</title><link rel=\"stylesheet\" href=\"/style.css\"></head><body><header><a class=\"wordmark\" href=\"/\">holster</a><span>Personal link archive</span></header><main>";
-const PAGE_START_SIGNED_IN: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Holster</title><link rel=\"stylesheet\" href=\"/style.css\"><script src=\"/title-lookup.js\" defer></script></head><body><header><a class=\"wordmark\" href=\"/links\">holster</a><span>Personal link archive</span><div class=\"header-account\"><span>Signed in as <strong>{username}</strong></span><form method=\"post\" action=\"/logout\"><button class=\"quiet\" type=\"submit\">Sign out</button></form></div></header>";
+const PAGE_START_SIGNED_IN: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Holster</title><link rel=\"stylesheet\" href=\"/style.css\"><script src=\"/title-lookup.js\" defer></script><script src=\"/tag-picker.js\" defer></script></head><body><header><a class=\"wordmark\" href=\"/links\">holster</a><span>Personal link archive</span><div class=\"header-account\"><span>Signed in as <strong>{username}</strong></span><form method=\"post\" action=\"/logout\"><button class=\"quiet\" type=\"submit\">Sign out</button></form></div></header>";
 const PAGE_END: &str = "</main></body></html>";
 pub const STYLESHEET: &str = include_str!("style.css");
 pub const TITLE_LOOKUP_SCRIPT: &str = include_str!("title-lookup.js");
+pub const TAG_PICKER_SCRIPT: &str = include_str!("tag-picker.js");
 
 pub fn render_login(message: Option<&str>, registration_enabled: bool) -> String {
     let mut page = String::from(PAGE_START);
@@ -83,15 +84,15 @@ pub fn render_links_page(
 
 pub fn render_new_link_page(username: &str, quick_links: &[Link], tags: &[Tag]) -> String {
     let mut page = signed_in_page_start(username, "new", quick_links, tags);
-    page.push_str("<section class=\"add-link\"><h1>Save a link</h1><form id=\"add-link-form\" method=\"post\" action=\"/links\"><div class=\"fields\"><input id=\"link-url\" name=\"url\" type=\"url\" required placeholder=\"https://example.com/article\"><input id=\"link-title\" name=\"title\" placeholder=\"Title (optional)\"><button type=\"submit\">Add link</button></div><p class=\"title-lookup-help\">Leave the title blank to try automatic lookup. The site must allow browser access.</p><p id=\"title-lookup-status\" class=\"title-lookup-status\" aria-live=\"polite\"></p><div class=\"tag-picks\">");
+    page.push_str("<section class=\"add-link\"><h1>Save a link</h1><form id=\"add-link-form\" method=\"post\" action=\"/links\"><div class=\"fields\"><input id=\"link-url\" name=\"url\" type=\"url\" required placeholder=\"https://example.com/article\"><input id=\"link-title\" name=\"title\" placeholder=\"Title (optional)\"><button type=\"submit\">Add link</button></div><div class=\"tag-entry\"><div class=\"tag-input\"><label for=\"tag-input\">Tags</label><div class=\"tag-field\"><input id=\"tag-input\" list=\"available-tags\" autocomplete=\"off\" placeholder=\"Choose or enter a tag\"><button id=\"add-tag\" type=\"button\">Add tag</button></div><datalist id=\"available-tags\">");
     for tag in tags {
         page.push_str(&format!(
-            "<label><input type=\"checkbox\" name=\"tag_id\" value=\"{}\">{}</label>",
-            tag.id,
-            escape(&tag_path(tag, tags))
+            "<option value=\"{}\" data-tag-id=\"{}\"></option>",
+            escape(&tag_path(tag, tags)),
+            tag.id
         ));
     }
-    page.push_str("</div><label class=\"archive-toggle\"><input type=\"checkbox\" name=\"archive\"> Capture an offline snapshot</label></form></section>");
+    page.push_str("</datalist></div><div id=\"tag-parent-field\" class=\"tag-input\" hidden><label for=\"tag-parent-input\">Parent for new tags</label><input id=\"tag-parent-input\" list=\"available-tags\" autocomplete=\"off\" placeholder=\"Optional parent tag\"></div></div><div id=\"selected-tags\" class=\"selected-tags\" aria-live=\"polite\"></div><p id=\"tag-picker-status\" class=\"title-lookup-status\" aria-live=\"polite\"></p><p class=\"title-lookup-help\">Choose a suggestion with the down arrow, or enter a new tag. New tags are saved with this link.</p><p class=\"title-lookup-help\">Leave the title blank to try automatic lookup. The site must allow browser access.</p><p id=\"title-lookup-status\" class=\"title-lookup-status\" aria-live=\"polite\"></p><label class=\"archive-toggle\"><input type=\"checkbox\" name=\"archive\"> Capture an offline snapshot</label></form></section>");
     signed_in_page_end(page)
 }
 
@@ -109,14 +110,59 @@ pub fn render_tags_page(username: &str, quick_links: &[Link], tags: &[Tag]) -> S
     if tags.is_empty() {
         page.push_str("<p class=\"empty\">No tags yet.</p>");
     } else {
-        page.push_str("<ul>");
-        for tag in tags {
-            page.push_str(&format!("<li>{}</li>", escape(&tag_path(tag, tags))));
-        }
-        page.push_str("</ul>");
+        render_tag_tree(&mut page, tags);
     }
     page.push_str("</section>");
     signed_in_page_end(page)
+}
+
+fn render_tag_tree(page: &mut String, tags: &[Tag]) {
+    let mut rendered = Vec::new();
+    page.push_str("<ul class=\"tag-tree\">");
+    for tag in tags.iter().filter(|tag| {
+        tag.parent_id.map_or(true, |parent_id| {
+            !tags.iter().any(|candidate| candidate.id == parent_id)
+        })
+    }) {
+        render_tag_branch(page, tag, tags, &mut rendered);
+    }
+    for tag in tags {
+        if !rendered.contains(&tag.id) {
+            render_tag_branch(page, tag, tags, &mut rendered);
+        }
+    }
+    page.push_str("</ul>");
+}
+
+fn render_tag_branch(page: &mut String, tag: &Tag, tags: &[Tag], rendered: &mut Vec<i64>) {
+    if rendered.contains(&tag.id) {
+        return;
+    }
+    rendered.push(tag.id);
+    let children = tags
+        .iter()
+        .filter(|candidate| {
+            candidate.parent_id == Some(tag.id) && !rendered.contains(&candidate.id)
+        })
+        .collect::<Vec<_>>();
+    let class = if tag.parent_id.is_none() {
+        " class=\"tag-root\""
+    } else {
+        ""
+    };
+    page.push_str(&format!(
+        "<li{class}><a href=\"/links?tag={}\">{}</a>",
+        tag.id,
+        escape(&tag.name)
+    ));
+    if !children.is_empty() {
+        page.push_str("<ul>");
+        for child in children {
+            render_tag_branch(page, child, tags, rendered);
+        }
+        page.push_str("</ul>");
+    }
+    page.push_str("</li>");
 }
 
 fn signed_in_page_start(
@@ -257,6 +303,42 @@ mod tests {
         assert!(!new_link.contains("<h1>All links</h1>"));
         assert!(tags.contains("<h1>Manage tags</h1>"));
         assert!(!tags.contains("id=\"add-link-form\""));
+    }
+
+    #[test]
+    fn new_link_page_has_tag_and_parent_suggestions() {
+        let tags = vec![Tag {
+            id: 7,
+            name: "Reading".to_owned(),
+            parent_id: None,
+        }];
+        let page = render_new_link_page("header", &[], &tags);
+
+        assert!(page.contains("id=\"tag-input\" list=\"available-tags\""));
+        assert!(page.contains("id=\"tag-parent-field\" class=\"tag-input\" hidden"));
+        assert!(page.contains("id=\"tag-parent-input\" list=\"available-tags\""));
+        assert!(page.contains("<option value=\"Reading\" data-tag-id=\"7\"></option>"));
+    }
+
+    #[test]
+    fn manage_tags_renders_nested_clickable_filters() {
+        let tags = vec![
+            Tag {
+                id: 2,
+                name: "Reading".to_owned(),
+                parent_id: Some(1),
+            },
+            Tag {
+                id: 1,
+                name: "Work".to_owned(),
+                parent_id: None,
+            },
+        ];
+        let page = render_tags_page("header", &[], &tags);
+
+        assert!(page.contains(
+            "<ul class=\"tag-tree\"><li class=\"tag-root\"><a href=\"/links?tag=1\">Work</a><ul><li><a href=\"/links?tag=2\">Reading</a></li></ul></li></ul>"
+        ));
     }
 }
 

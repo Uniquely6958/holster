@@ -284,6 +284,33 @@ impl Database {
         Ok(self.connection.last_insert_rowid())
     }
 
+    pub fn get_or_create_tag(
+        &self,
+        owner_id: i64,
+        name: &str,
+        parent_id: Option<i64>,
+    ) -> Result<i64> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(rusqlite::Error::InvalidParameterName(
+                "tag name cannot be empty".to_owned(),
+            ));
+        }
+        let existing = self
+            .connection
+            .query_row(
+                "SELECT id FROM tags
+                 WHERE owner_id = ?1 AND name = ?2 COLLATE NOCASE AND parent_id IS ?3",
+                params![owner_id, name, parent_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        match existing {
+            Some(id) => Ok(id),
+            None => self.create_tag(owner_id, name, parent_id),
+        }
+    }
+
     pub fn assign_tag(&self, owner_id: i64, link_id: i64, tag_id: i64) -> Result<()> {
         self.connection.execute(
             "INSERT OR IGNORE INTO link_tags (link_id, tag_id)
@@ -631,6 +658,21 @@ mod tests {
         db.create_tag(1, "Reading", Some(left)).unwrap();
         db.create_tag(1, "reading", Some(right)).unwrap();
         assert!(db.create_tag(1, "work", None).is_err());
+    }
+
+    #[test]
+    fn get_or_create_tag_reuses_only_matching_parent_tags() {
+        let db = Database::in_memory().unwrap();
+        insert_test_users(&db);
+        let left = db.create_tag(1, "Work", None).unwrap();
+        let right = db.create_tag(1, "Personal", None).unwrap();
+
+        let first = db.get_or_create_tag(1, "Reading", Some(left)).unwrap();
+        let repeated = db.get_or_create_tag(1, "reading", Some(left)).unwrap();
+        let separate = db.get_or_create_tag(1, "Reading", Some(right)).unwrap();
+
+        assert_eq!(first, repeated);
+        assert_ne!(first, separate);
     }
 
     #[test]

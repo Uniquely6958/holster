@@ -54,6 +54,14 @@ fn handle(
         return Ok(());
     }
 
+    if method == "GET" && path == "/tag-picker.js" {
+        let response = Response::from_string(ui::TAG_PICKER_SCRIPT)
+            .with_header(header("Content-Type", "text/javascript; charset=utf-8"))
+            .with_header(header("X-Content-Type-Options", "nosniff"));
+        request.respond(response)?;
+        return Ok(());
+    }
+
     if method == "GET" && path == "/login" {
         if session_user(database, session_token.as_deref())?.is_some() {
             request.respond(redirect("/"))?;
@@ -214,6 +222,43 @@ fn handle(
                     database.assign_tag(user_id, link_id, tag_id)?;
                 }
             }
+        }
+        let new_tag_names = fields
+            .iter()
+            .filter(|(key, _)| key == "new_tag")
+            .map(|(_, value)| value.as_str())
+            .collect::<Vec<_>>();
+        let new_tag_parents = fields
+            .iter()
+            .filter(|(key, _)| key == "new_tag_parent")
+            .map(|(_, value)| value.as_str())
+            .collect::<Vec<_>>();
+        for (name, parent) in new_tag_names.iter().zip(new_tag_parents) {
+            let parent_id = if parent.is_empty() {
+                None
+            } else {
+                match parent.parse::<i64>() {
+                    Ok(id) => Some(id),
+                    Err(error) => {
+                        request.respond(ui::html_error(
+                            StatusCode(400),
+                            &format!("Invalid tag parent: {error}"),
+                        ))?;
+                        return Ok(());
+                    }
+                }
+            };
+            let tag_id = match database.get_or_create_tag(user_id, name, parent_id) {
+                Ok(id) => id,
+                Err(error) => {
+                    request.respond(ui::html_error(
+                        StatusCode(400),
+                        &format!("Could not create tag: {error}"),
+                    ))?;
+                    return Ok(());
+                }
+            };
+            database.assign_tag(user_id, link_id, tag_id)?;
         }
         if fields
             .iter()
