@@ -28,10 +28,11 @@ Create an account at `/register` on first run, then sign in at `/login`. Each ac
 
 After signing in, use the top tabs to add a link, browse all links, or manage tags. On the add-link page, choose existing tags from the suggestions or enter new tags; new tags can optionally be assigned a parent. The left quick-access dropdowns link to saved links and tag-filtered views.
 
-Registration is enabled by default. To disable new account creation, add `disable_registration = true` to the config file. For example:
+Registration is enabled by default. To disable new account creation, add `disable_registration = true` to the config file. The quick-access sidebar is shown by default; add `hide_sidebar = true` to hide it. For example:
 
 ```ini
 disable_registration = true
+hide_sidebar = true
 ```
 
 The default config path is `$HOME/.config/holster.conf`; pass `-c /path/to/holster.conf` to select another file. If the file does not exist, defaults are used. The Docker image sets `HOLSTER_CONFIG=/data/holster.conf`, so place the config in the mounted data volume to configure the container.

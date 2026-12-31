@@ -2,11 +2,12 @@ use crate::db::{Database, Link, Tag};
 use tiny_http::{Header, Response, StatusCode};
 
 const PAGE_START: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Holster</title><link rel=\"stylesheet\" href=\"/style.css\"></head><body><header><a class=\"wordmark\" href=\"/\">holster</a><span>Personal link archive</span></header><main>";
-const PAGE_START_SIGNED_IN: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Holster</title><link rel=\"stylesheet\" href=\"/style.css\"><script src=\"/title-lookup.js\" defer></script><script src=\"/tag-picker.js\" defer></script></head><body><header><a class=\"wordmark\" href=\"/links\">holster</a><span>Personal link archive</span><div class=\"header-account\"><span>Signed in as <strong>{username}</strong></span><form method=\"post\" action=\"/logout\"><button class=\"quiet\" type=\"submit\">Sign out</button></form></div></header>";
+const PAGE_START_SIGNED_IN: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Holster</title><link rel=\"stylesheet\" href=\"/style.css\"><script src=\"/title-lookup.js\" defer></script><script src=\"/tag-picker.js\" defer></script><script src=\"/sidebar.js\" defer></script></head><body><header><a class=\"wordmark\" href=\"/links\">holster</a><span>Personal link archive</span><div class=\"header-account\"><span>Signed in as <strong>{username}</strong></span><form method=\"post\" action=\"/logout\"><button class=\"quiet\" type=\"submit\">Sign out</button></form></div></header>";
 const PAGE_END: &str = "</main></body></html>";
 pub const STYLESHEET: &str = include_str!("style.css");
 pub const TITLE_LOOKUP_SCRIPT: &str = include_str!("title-lookup.js");
 pub const TAG_PICKER_SCRIPT: &str = include_str!("tag-picker.js");
+pub const SIDEBAR_SCRIPT: &str = include_str!("sidebar.js");
 
 pub fn render_login(message: Option<&str>, registration_enabled: bool) -> String {
     let mut page = String::from(PAGE_START);
@@ -39,8 +40,9 @@ pub fn render_archive_preview(
     username: &str,
     quick_links: &[Link],
     tags: &[Tag],
+    show_sidebar: bool,
 ) -> String {
-    let mut page = signed_in_page_start(username, "links", quick_links, tags);
+    let mut page = signed_in_page_start(username, "links", quick_links, tags, show_sidebar);
     page.push_str(&format!(
         "<div class=\"preview-head\"><a href=\"/links\">&larr; All links</a><div><h1>{}</h1><a href=\"{}\" rel=\"noreferrer\">Original page</a></div></div><iframe class=\"snapshot\" title=\"Archived page\" sandbox=\"allow-scripts\" src=\"/archive/{}/content\"></iframe>",
         escape(&link.title),
@@ -59,8 +61,9 @@ pub fn render_links_page(
     tags: &[Tag],
     search: &str,
     selected_tag: Option<i64>,
+    show_sidebar: bool,
 ) -> Result<String, Box<dyn std::error::Error>> {
-    let mut page = signed_in_page_start(username, "links", quick_links, tags);
+    let mut page = signed_in_page_start(username, "links", quick_links, tags, show_sidebar);
     page.push_str("<section class=\"toolbar\"><form class=\"search\" method=\"get\" action=\"/links\"><input name=\"q\" type=\"search\" placeholder=\"Search titles\" value=\"");
     page.push_str(&escape(search));
     page.push_str("\"><select name=\"tag\"><option value=\"\">All tags</option>");
@@ -82,8 +85,13 @@ pub fn render_links_page(
     Ok(signed_in_page_end(page))
 }
 
-pub fn render_new_link_page(username: &str, quick_links: &[Link], tags: &[Tag]) -> String {
-    let mut page = signed_in_page_start(username, "new", quick_links, tags);
+pub fn render_new_link_page(
+    username: &str,
+    quick_links: &[Link],
+    tags: &[Tag],
+    show_sidebar: bool,
+) -> String {
+    let mut page = signed_in_page_start(username, "new", quick_links, tags, show_sidebar);
     page.push_str("<section class=\"add-link\"><h1>Save a link</h1><form id=\"add-link-form\" method=\"post\" action=\"/links\"><div class=\"fields\"><input id=\"link-url\" name=\"url\" type=\"url\" required placeholder=\"https://example.com/article\"><input id=\"link-title\" name=\"title\" placeholder=\"Title (optional)\"><button type=\"submit\">Add link</button></div><div class=\"tag-entry\"><div class=\"tag-input\"><label for=\"tag-input\">Tags</label><div class=\"tag-field\"><input id=\"tag-input\" list=\"available-tags\" autocomplete=\"off\" placeholder=\"Choose or enter a tag\"><button id=\"add-tag\" type=\"button\">Add tag</button></div><datalist id=\"available-tags\">");
     for tag in tags {
         page.push_str(&format!(
@@ -96,8 +104,13 @@ pub fn render_new_link_page(username: &str, quick_links: &[Link], tags: &[Tag]) 
     signed_in_page_end(page)
 }
 
-pub fn render_tags_page(username: &str, quick_links: &[Link], tags: &[Tag]) -> String {
-    let mut page = signed_in_page_start(username, "tags", quick_links, tags);
+pub fn render_tags_page(
+    username: &str,
+    quick_links: &[Link],
+    tags: &[Tag],
+    show_sidebar: bool,
+) -> String {
+    let mut page = signed_in_page_start(username, "tags", quick_links, tags, show_sidebar);
     page.push_str("<section class=\"tag-create\"><h1>Manage tags</h1><form method=\"post\" action=\"/tags\"><input name=\"name\" required placeholder=\"New tag\"><select name=\"parent_id\"><option value=\"\">No parent</option>");
     for tag in tags {
         page.push_str(&format!(
@@ -170,6 +183,7 @@ fn signed_in_page_start(
     active_tab: &str,
     quick_links: &[Link],
     tags: &[Tag],
+    show_sidebar: bool,
 ) -> String {
     let mut page = PAGE_START_SIGNED_IN.replace("{username}", &escape(username));
     page.push_str("<nav class=\"top-tabs\" aria-label=\"Main navigation\">");
@@ -185,32 +199,41 @@ fn signed_in_page_start(
         };
         page.push_str(&format!("<a{active} href=\"{href}\">{name}</a>"));
     }
-    page.push_str("</nav><main><div class=\"app-layout\"><details class=\"sidebar\"><summary class=\"sidebar-toggle\" aria-label=\"Toggle quick access menu\"><span class=\"hamburger\" aria-hidden=\"true\"></span><span class=\"sidebar-label\">Quick access</span></summary><div class=\"sidebar-content\"><details><summary>Saved links</summary><nav class=\"quick-list\" aria-label=\"Saved links\">");
-    if quick_links.is_empty() {
-        page.push_str("<span class=\"empty\">No saved links.</span>");
+    let layout_class = if show_sidebar {
+        "app-layout"
     } else {
-        for link in quick_links.iter().take(12) {
-            page.push_str(&format!(
-                "<a href=\"/archive/{}\" title=\"{}\">{}</a>",
-                link.id,
-                escape(&link.title),
-                escape(&link.title)
-            ));
+        "app-layout no-sidebar"
+    };
+    page.push_str(&format!("</nav><main><div class=\"{layout_class}\">"));
+    if show_sidebar {
+        page.push_str("<details class=\"sidebar\"><summary class=\"sidebar-toggle\" aria-label=\"Toggle quick access menu\"><span class=\"hamburger\" aria-hidden=\"true\"></span><span class=\"sidebar-label\">Quick access</span></summary><div class=\"sidebar-content\"><details><summary>Saved links</summary><nav class=\"quick-list\" aria-label=\"Saved links\">");
+        if quick_links.is_empty() {
+            page.push_str("<span class=\"empty\">No saved links.</span>");
+        } else {
+            for link in quick_links.iter().take(12) {
+                page.push_str(&format!(
+                    "<a href=\"/archive/{}\" title=\"{}\">{}</a>",
+                    link.id,
+                    escape(&link.title),
+                    escape(&link.title)
+                ));
+            }
         }
-    }
-    page.push_str("</nav></details><details><summary>Tags</summary><nav class=\"quick-list\" aria-label=\"Tags\">");
-    if tags.is_empty() {
-        page.push_str("<span class=\"empty\">No tags.</span>");
-    } else {
-        for tag in tags {
-            page.push_str(&format!(
-                "<a href=\"/links?tag={}\">{}</a>",
-                tag.id,
-                escape(&tag_path(tag, tags))
-            ));
+        page.push_str("</nav></details><details><summary>Tags</summary><nav class=\"quick-list\" aria-label=\"Tags\">");
+        if tags.is_empty() {
+            page.push_str("<span class=\"empty\">No tags.</span>");
+        } else {
+            for tag in tags {
+                page.push_str(&format!(
+                    "<a href=\"/links?tag={}\">{}</a>",
+                    tag.id,
+                    escape(&tag_path(tag, tags))
+                ));
+            }
         }
+        page.push_str("</nav></details></div></details>");
     }
-    page.push_str("</nav></details></div></details><section class=\"page-content\">");
+    page.push_str("<section class=\"page-content\">");
     page
 }
 
@@ -279,7 +302,8 @@ mod tests {
     #[test]
     fn sign_out_form_is_inside_the_header() {
         let database = Database::in_memory().unwrap();
-        let page = render_links_page(&database, 1, "header", &[], &[], &[], "", None).unwrap();
+        let page =
+            render_links_page(&database, 1, "header", &[], &[], &[], "", None, true).unwrap();
         let header_end = page.find("</header>").unwrap();
         let sign_out = page.find("action=\"/logout\"").unwrap();
         assert!(sign_out < header_end);
@@ -288,12 +312,14 @@ mod tests {
     #[test]
     fn signed_in_pages_have_tabs_sidebar_and_separate_content() {
         let database = Database::in_memory().unwrap();
-        let links = render_links_page(&database, 1, "header", &[], &[], &[], "", None).unwrap();
-        let new_link = render_new_link_page("header", &[], &[]);
-        let tags = render_tags_page("header", &[], &[]);
+        let links =
+            render_links_page(&database, 1, "header", &[], &[], &[], "", None, true).unwrap();
+        let new_link = render_new_link_page("header", &[], &[], true);
+        let tags = render_tags_page("header", &[], &[], true);
 
         for page in [&links, &new_link, &tags] {
             assert!(page.contains("class=\"top-tabs\""));
+            assert!(page.contains("<script src=\"/sidebar.js\" defer></script>"));
             assert!(page.contains("<details class=\"sidebar\"><summary class=\"sidebar-toggle\" aria-label=\"Toggle quick access menu\">"));
             assert!(page.contains("Quick access"));
         }
@@ -312,7 +338,7 @@ mod tests {
             name: "Reading".to_owned(),
             parent_id: None,
         }];
-        let page = render_new_link_page("header", &[], &tags);
+        let page = render_new_link_page("header", &[], &tags, true);
 
         assert!(page.contains("id=\"tag-input\" list=\"available-tags\""));
         assert!(page.contains("id=\"tag-parent-field\" class=\"tag-input\" hidden"));
@@ -334,11 +360,19 @@ mod tests {
                 parent_id: None,
             },
         ];
-        let page = render_tags_page("header", &[], &tags);
+        let page = render_tags_page("header", &[], &tags, true);
 
         assert!(page.contains(
             "<ul class=\"tag-tree\"><li class=\"tag-root\"><a href=\"/links?tag=1\">Work</a><ul><li><a href=\"/links?tag=2\">Reading</a></li></ul></li></ul>"
         ));
+    }
+
+    #[test]
+    fn signed_in_pages_can_hide_sidebar() {
+        let page = render_tags_page("header", &[], &[], false);
+
+        assert!(page.contains("class=\"app-layout no-sidebar\""));
+        assert!(!page.contains("class=\"sidebar\""));
     }
 }
 

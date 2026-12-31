@@ -36,6 +36,7 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         sender,
         archive_dir,
         !app_config.disable_registration,
+        app_config.hide_sidebar,
     );
     Ok(())
 }

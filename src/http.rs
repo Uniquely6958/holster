@@ -13,6 +13,7 @@ pub fn serve(
     archive_sender: SyncSender<i64>,
     archive_dir: PathBuf,
     registration_enabled: bool,
+    hide_sidebar: bool,
 ) {
     for request in server.incoming_requests() {
         if let Err(error) = handle(
@@ -21,6 +22,7 @@ pub fn serve(
             &archive_sender,
             &archive_dir,
             registration_enabled,
+            hide_sidebar,
         ) {
             eprintln!("request failed: {error}");
         }
@@ -33,6 +35,7 @@ fn handle(
     archive_sender: &SyncSender<i64>,
     archive_dir: &PathBuf,
     registration_enabled: bool,
+    hide_sidebar: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let method = request.method().as_str().to_owned();
     let request_url = request.url().to_owned();
@@ -56,6 +59,14 @@ fn handle(
 
     if method == "GET" && path == "/tag-picker.js" {
         let response = Response::from_string(ui::TAG_PICKER_SCRIPT)
+            .with_header(header("Content-Type", "text/javascript; charset=utf-8"))
+            .with_header(header("X-Content-Type-Options", "nosniff"));
+        request.respond(response)?;
+        return Ok(());
+    }
+
+    if method == "GET" && path == "/sidebar.js" {
+        let response = Response::from_string(ui::SIDEBAR_SCRIPT)
             .with_header(header("Content-Type", "text/javascript; charset=utf-8"))
             .with_header(header("X-Content-Type-Options", "nosniff"));
         request.respond(response)?;
@@ -160,7 +171,7 @@ fn handle(
     if method == "GET" && path == "/new" {
         let quick_links = database.search(user_id, None, None)?;
         let tags = database.tags(user_id)?;
-        let page = ui::render_new_link_page(&username, &quick_links, &tags);
+        let page = ui::render_new_link_page(&username, &quick_links, &tags, !hide_sidebar);
         request.respond(ui::html_response(page))?;
         return Ok(());
     }
@@ -189,6 +200,7 @@ fn handle(
             &tags,
             search.unwrap_or(""),
             tag_id,
+            !hide_sidebar,
         )?;
         request.respond(ui::html_response(page))?;
         return Ok(());
@@ -197,7 +209,7 @@ fn handle(
     if method == "GET" && path == "/tags" {
         let quick_links = database.search(user_id, None, None)?;
         let tags = database.tags(user_id)?;
-        let page = ui::render_tags_page(&username, &quick_links, &tags);
+        let page = ui::render_tags_page(&username, &quick_links, &tags, !hide_sidebar);
         request.respond(ui::html_response(page))?;
         return Ok(());
     }
@@ -334,6 +346,7 @@ fn handle(
                     &username,
                     &quick_links,
                     &tags,
+                    !hide_sidebar,
                 )))?;
             } else {
                 request.respond(ui::html_error(StatusCode(404), "Link not found"))?;

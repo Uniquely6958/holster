@@ -8,6 +8,7 @@ use std::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AppConfig {
     pub disable_registration: bool,
+    pub hide_sidebar: bool,
 }
 
 impl AppConfig {
@@ -23,6 +24,7 @@ impl AppConfig {
     fn parse(contents: &str) -> io::Result<Self> {
         let mut config = Self::default();
         let mut saw_disable_registration = false;
+        let mut saw_hide_sidebar = false;
         for (line_index, line) in contents.lines().enumerate() {
             let line = line.split('#').next().unwrap_or("").trim();
             if line.is_empty() {
@@ -31,20 +33,33 @@ impl AppConfig {
             let Some((key, value)) = line.split_once('=') else {
                 return Err(invalid_config(line_index, "expected key = value"));
             };
-            if key.trim() != "disable_registration" {
-                return Err(invalid_config(line_index, "unknown setting"));
+            match key.trim() {
+                "disable_registration" => {
+                    if saw_disable_registration {
+                        return Err(invalid_config(line_index, "duplicate setting"));
+                    }
+                    config.disable_registration = parse_boolean(value, line_index)?;
+                    saw_disable_registration = true;
+                }
+                "hide_sidebar" => {
+                    if saw_hide_sidebar {
+                        return Err(invalid_config(line_index, "duplicate setting"));
+                    }
+                    config.hide_sidebar = parse_boolean(value, line_index)?;
+                    saw_hide_sidebar = true;
+                }
+                _ => return Err(invalid_config(line_index, "unknown setting")),
             }
-            if saw_disable_registration {
-                return Err(invalid_config(line_index, "duplicate setting"));
-            }
-            config.disable_registration = match value.trim() {
-                "true" => true,
-                "false" => false,
-                _ => return Err(invalid_config(line_index, "expected true or false")),
-            };
-            saw_disable_registration = true;
         }
         Ok(config)
+    }
+}
+
+fn parse_boolean(value: &str, line_index: usize) -> io::Result<bool> {
+    match value.trim() {
+        "true" => Ok(true),
+        "false" => Ok(false),
+        _ => Err(invalid_config(line_index, "expected true or false")),
     }
 }
 
@@ -136,6 +151,23 @@ mod tests {
         assert!(
             AppConfig::parse("disable_registration = true\ndisable_registration = false").is_err()
         );
+    }
+
+    #[test]
+    fn sidebar_is_visible_by_default_and_can_be_hidden() {
+        assert!(!AppConfig::parse("").unwrap().hide_sidebar);
+        assert!(
+            AppConfig::parse("hide_sidebar = true")
+                .unwrap()
+                .hide_sidebar
+        );
+        assert!(
+            !AppConfig::parse("hide_sidebar = false")
+                .unwrap()
+                .hide_sidebar
+        );
+        assert!(AppConfig::parse("hide_sidebar = maybe").is_err());
+        assert!(AppConfig::parse("hide_sidebar = true\nhide_sidebar = false").is_err());
     }
 
     #[test]

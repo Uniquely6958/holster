@@ -25,6 +25,8 @@ header > span, .results-head span { color: var(--muted); font: 12px ui-monospace
 .top-tabs a.active { border-color: var(--green); color: var(--green); }
 main { width: min(100% - 36px, 1200px); margin: 26px auto 80px; }
 .app-layout { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 18px; align-items: start; }
+.app-layout.no-sidebar { grid-template-columns: minmax(0, 1fr); }
+.app-layout.no-sidebar .page-content { grid-column: 1; }
 .sidebar { grid-column: 1; position: fixed; top: calc(var(--header-height) + var(--tabs-height)); bottom: 0; left: 0; z-index: 5; width: 26px; min-width: 26px; border-right: 1px solid var(--line); background: var(--white); box-shadow: 4px 0 14px rgba(27,36,32,.18); transition: width .18s ease; }
 .sidebar-toggle { position: absolute; top: 15px; left: 0; display: flex; width: 25px; height: 44px; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; cursor: pointer; list-style: none; }
 .sidebar-toggle::-webkit-details-marker { display: none; }
@@ -101,7 +103,14 @@ summary { color: var(--green); cursor: pointer; font-size: 13px; font-weight: 70
 .empty { color: var(--muted); padding: 16px 0; }
 .tag-list h2 { margin: 0 0 12px; font-size: 16px; }
 .tag-list ul { display: grid; gap: 8px; margin: 0; padding-left: 20px; color: var(--muted); }
-.tag-tree > li > ul { margin: 8px 0 0 10px; padding: 8px 0 0 16px; border-left: 2px solid var(--line); }
+.tag-tree, .tag-tree ul { list-style: none; }
+.tag-tree { gap: 8px; }
+.tag-tree ul { gap: 0; margin: 8px 0 0 8px; padding: 0 0 0 16px; }
+.tag-tree li { position: relative; padding: 4px 0; }
+.tag-tree ul > li::before { position: absolute; top: 0; bottom: 0; left: -16px; border-left: 1px solid var(--line); content: ""; }
+.tag-tree ul > li::after { position: absolute; top: 1.05em; left: -16px; width: 12px; border-top: 1px solid var(--line); content: ""; }
+.tag-tree ul > li:last-child::before { bottom: auto; height: 1.05em; }
+.tag-tree li.tag-root > a::before { display: inline-block; width: 1em; color: var(--muted); content: "•"; }
 .tag-tree a { color: var(--green); text-decoration: none; }
 .tag-tree a:hover { text-decoration: underline; }
 .preview-head { display: flex; gap: 20px; align-items: flex-start; margin-bottom: 18px; }
