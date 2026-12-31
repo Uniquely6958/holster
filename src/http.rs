@@ -52,6 +52,7 @@ fn handle(
     if method == "GET" && path == "/title-lookup.js" {
         let response = Response::from_string(ui::TITLE_LOOKUP_SCRIPT)
             .with_header(header("Content-Type", "text/javascript; charset=utf-8"))
+            .with_header(header("Cache-Control", "no-store"))
             .with_header(header("X-Content-Type-Options", "nosniff"));
         request.respond(response)?;
         return Ok(());
@@ -60,6 +61,7 @@ fn handle(
     if method == "GET" && path == "/tag-picker.js" {
         let response = Response::from_string(ui::TAG_PICKER_SCRIPT)
             .with_header(header("Content-Type", "text/javascript; charset=utf-8"))
+            .with_header(header("Cache-Control", "no-store"))
             .with_header(header("X-Content-Type-Options", "nosniff"));
         request.respond(response)?;
         return Ok(());
@@ -68,6 +70,7 @@ fn handle(
     if method == "GET" && path == "/sidebar.js" {
         let response = Response::from_string(ui::SIDEBAR_SCRIPT)
             .with_header(header("Content-Type", "text/javascript; charset=utf-8"))
+            .with_header(header("Cache-Control", "no-store"))
             .with_header(header("X-Content-Type-Options", "nosniff"));
         request.respond(response)?;
         return Ok(());
@@ -221,10 +224,24 @@ fn handle(
         let link_id = match database.add_link(user_id, url, title) {
             Ok(id) => id,
             Err(error) => {
-                request.respond(ui::html_error(
-                    StatusCode(400),
-                    &format!("Could not save link: {error}"),
-                ))?;
+                let message = if is_unique_constraint(&error) {
+                    "That URL is already saved. You can view your saved links or try another URL."
+                        .to_owned()
+                } else {
+                    format!("Could not save link: {error}")
+                };
+                let quick_links = database.search(user_id, None, None)?;
+                let tags = database.tags(user_id)?;
+                request.respond(
+                    ui::html_response(ui::render_link_error_page(
+                        &username,
+                        &quick_links,
+                        &tags,
+                        !hide_sidebar,
+                        &message,
+                    ))
+                    .with_status_code(StatusCode(400)),
+                )?;
                 return Ok(());
             }
         };
@@ -393,6 +410,14 @@ fn session_user(database: &Database, token: Option<&str>) -> Result<Option<i64>,
     }
 }
 
+fn is_unique_constraint(error: &rusqlite::Error) -> bool {
+    matches!(
+        error,
+        rusqlite::Error::SqliteFailure(code, _)
+            if code.code == rusqlite::ErrorCode::ConstraintViolation
+    )
+}
+
 fn cookie_value(request: &Request, name: &str) -> Option<String> {
     request
         .headers()
@@ -477,5 +502,21 @@ mod tests {
         let directory = std::env::temp_dir();
         assert!(read_archive(&directory, "../outside.html").is_none());
         assert!(read_archive(&directory, "/etc/passwd").is_none());
+    }
+
+    #[test]
+    fn duplicate_link_constraint_is_recognized_for_friendly_feedback() {
+        let database = Database::in_memory().unwrap();
+        let owner_id = database
+            .register_user("duplicate", "correct horse battery staple")
+            .unwrap();
+        database
+            .add_link(owner_id, "https://example.com/saved", None)
+            .unwrap();
+        let error = database
+            .add_link(owner_id, "https://example.com/saved#fragment", None)
+            .unwrap_err();
+
+        assert!(is_unique_constraint(&error));
     }
 }

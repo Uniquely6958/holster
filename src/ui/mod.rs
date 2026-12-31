@@ -96,11 +96,25 @@ pub fn render_new_link_page(
     for tag in tags {
         page.push_str(&format!(
             "<option value=\"{}\" data-tag-id=\"{}\"></option>",
-            escape(&tag_path(tag, tags)),
+            escape(&tag.name),
             tag.id
         ));
     }
     page.push_str("</datalist></div><div id=\"tag-parent-field\" class=\"tag-input\" hidden><label for=\"tag-parent-input\">Parent for new tags</label><input id=\"tag-parent-input\" list=\"available-tags\" autocomplete=\"off\" placeholder=\"Optional parent tag\"></div></div><div id=\"selected-tags\" class=\"selected-tags\" aria-live=\"polite\"></div><p id=\"tag-picker-status\" class=\"title-lookup-status\" aria-live=\"polite\"></p><p class=\"title-lookup-help\">Choose a suggestion with the down arrow, or enter a new tag. New tags are saved with this link.</p><p class=\"title-lookup-help\">Leave the title blank to try automatic lookup. The site must allow browser access.</p><p id=\"title-lookup-status\" class=\"title-lookup-status\" aria-live=\"polite\"></p><label class=\"archive-toggle\"><input type=\"checkbox\" name=\"archive\"> Capture an offline snapshot</label></form></section>");
+    signed_in_page_end(page)
+}
+
+pub fn render_link_error_page(
+    username: &str,
+    quick_links: &[Link],
+    tags: &[Tag],
+    show_sidebar: bool,
+    message: &str,
+) -> String {
+    let mut page = signed_in_page_start(username, "new", quick_links, tags, show_sidebar);
+    page.push_str("<section class=\"form-error\"><h1>Link not saved</h1><p class=\"error\">");
+    page.push_str(&escape(message));
+    page.push_str("</p><nav class=\"form-error-actions\" aria-label=\"Next steps\"><a href=\"/new\">Try another link</a><a href=\"/links\">View saved links</a></nav></section>");
     signed_in_page_end(page)
 }
 
@@ -333,17 +347,26 @@ mod tests {
 
     #[test]
     fn new_link_page_has_tag_and_parent_suggestions() {
-        let tags = vec![Tag {
-            id: 7,
-            name: "Reading".to_owned(),
-            parent_id: None,
-        }];
+        let tags = vec![
+            Tag {
+                id: 7,
+                name: "Engineering".to_owned(),
+                parent_id: None,
+            },
+            Tag {
+                id: 8,
+                name: "Reading".to_owned(),
+                parent_id: Some(7),
+            },
+        ];
         let page = render_new_link_page("header", &[], &tags, true);
 
         assert!(page.contains("id=\"tag-input\" list=\"available-tags\""));
         assert!(page.contains("id=\"tag-parent-field\" class=\"tag-input\" hidden"));
         assert!(page.contains("id=\"tag-parent-input\" list=\"available-tags\""));
-        assert!(page.contains("<option value=\"Reading\" data-tag-id=\"7\"></option>"));
+        assert!(page.contains("<option value=\"Engineering\" data-tag-id=\"7\"></option>"));
+        assert!(page.contains("<option value=\"Reading\" data-tag-id=\"8\"></option>"));
+        assert!(!page.contains("<option value=\"Engineering / Reading\""));
     }
 
     #[test]
@@ -373,6 +396,15 @@ mod tests {
 
         assert!(page.contains("class=\"app-layout no-sidebar\""));
         assert!(!page.contains("class=\"sidebar\""));
+    }
+
+    #[test]
+    fn link_error_page_has_actions_to_continue() {
+        let page = render_link_error_page("header", &[], &[], true, "This URL is already saved.");
+
+        assert!(page.contains("<h1>Link not saved</h1>"));
+        assert!(page.contains("href=\"/new\">Try another link</a>"));
+        assert!(page.contains("href=\"/links\">View saved links</a>"));
     }
 }
 
